@@ -47,7 +47,7 @@ Issues = "https://github.com/secure-systems-lab/securesystemslib/issues"
 crypto = ["cryptography>=48.0.0"]
 gcpkms = ["google-cloud-kms>=3.11.0", "cryptography>=48.0.0"]
 azurekms = ["azure-identity", "azure-keyvault-keys", "cryptography>=40.0.0"]
-awskms = ["boto3", "botocore", "cryptography>=40.0.0"]
+awskms = ["boto3", "botocore", "cryptography>=48.0.0"]
 hsm = ["cryptography>=40.0.0", "python-pkcs11"]
 sigstore = ["sigstore>=4,<5"]
 vault = ["hvac", "cryptography>=40.0.0"]

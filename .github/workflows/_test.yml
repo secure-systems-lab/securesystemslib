@@ -41,6 +41,9 @@ jobs:
           - python-version: "3.11"
             os: ubuntu-latest
             toxenv: lint
+          - python-version: "3.11"
+            os: ubuntu-latest
+            toxenv: aws
 
     runs-on: ${{ matrix.os }}
 
