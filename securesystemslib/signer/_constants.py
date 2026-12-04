@@ -67,11 +67,29 @@ RSA_PKCS1V15_SHA512 = "rsa-pkcs1v15-sha512"
 #: Ed25519 pure signature scheme . Supported with key type :data:`KEY_TYPE_ED25519`.
 ED25519 = "ed25519"
 
-#: ML-DSA-44 signature scheme. Supported with key type :data:`KEY_TYPE_MLDSA`.
+#: ML-DSA-44 signature scheme, version 1 of the TAP 21 signing protocol.
+#: Supported with key type :data:`KEY_TYPE_MLDSA`.
+#:
+#: The payload is not signed directly. The signed message is the three bytes
+#: ``b"tuf"``, the version byte ``0x01`` and the SHA-512 digest of the payload.
+#: It is signed with pure ML-DSA-44 (FIPS 204) using an empty context. The
+#: signature is the 2420 byte FIPS 204 signature, hex-encoded.
 MLDSA_44_1 = "ml-dsa-44/1"
 
-#: ML-DSA-65 signature scheme. Supported with key type :data:`KEY_TYPE_MLDSA`.
+#: ML-DSA-65 signature scheme, version 1 of the TAP 21 signing protocol.
+#: Supported with key type :data:`KEY_TYPE_MLDSA`.
+#:
+#: The payload is not signed directly. The signed message is the three bytes
+#: ``b"tuf"``, the version byte ``0x01`` and the SHA-512 digest of the payload.
+#: It is signed with pure ML-DSA-65 (FIPS 204) using an empty context. The
+#: signature is the 3309 byte FIPS 204 signature, hex-encoded.
 MLDSA_65_1 = "ml-dsa-65/1"
 
-#: ML-DSA-87 signature scheme. Supported with key type :data:`KEY_TYPE_MLDSA`.
+#: ML-DSA-87 signature scheme, version 1 of the TAP 21 signing protocol.
+#: Supported with key type :data:`KEY_TYPE_MLDSA`.
+#:
+#: The payload is not signed directly. The signed message is the three bytes
+#: ``b"tuf"``, the version byte ``0x01`` and the SHA-512 digest of the payload.
+#: It is signed with pure ML-DSA-87 (FIPS 204) using an empty context. The
+#: signature is the 4627 byte FIPS 204 signature, hex-encoded.
 MLDSA_87_1 = "ml-dsa-87/1"
