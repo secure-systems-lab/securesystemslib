@@ -18,7 +18,11 @@ try:
 except ImportError:
     HAVE_PKCS11 = False
 
-from cryptography.hazmat.primitives.asymmetric.ec import SECP256R1, SECP384R1
+from cryptography.hazmat.primitives.asymmetric.ec import (
+    SECP256R1,
+    SECP384R1,
+    SECP521R1,
+)
 
 from securesystemslib.exceptions import UnverifiedSignatureError
 from securesystemslib.signer import HSMSigner, Signer
@@ -205,6 +209,135 @@ class TestHSM(unittest.TestCase):
 
             with self.assertRaises(UnverifiedSignatureError):
                 key.verify_signature(sig, b"NOT DATA")
+
+    def test_hsm_import_all(self):
+        """Test importing all public keys from a single HSM token."""
+        # Unauthenticated import returns all non-private supported keys
+        imported = HSMSigner.import_all()
+        expected_uris = [
+            f"hsm:{kid}?label=Test+SoftHSM"
+            for kid in [self.hsm_keyid, self.hsm_keyid_default, self.hsm_keyid_odd]
+        ]
+        self.assertEqual([uri for uri, _ in imported], expected_uris)
+
+        # Label filter returns the same set
+        self.assertEqual(
+            [uri for uri, _ in HSMSigner.import_all(token_label=self.token_label)],
+            expected_uris,
+        )
+
+        # Unknown label raises ValueError
+        with self.assertRaisesRegex(ValueError, "No PKCS#11 token found"):
+            HSMSigner.import_all(token_label="Nonexistent Token")
+
+        # Authenticated import also includes CKA_PRIVATE public keys
+        good_pinh = mock.Mock(return_value=self.hsm_user_pin)
+        imported_all = HSMSigner.import_all(secrets_handler=good_pinh)
+        good_pinh.assert_called_once_with(f"pin for {self.token_label}")
+        expected_all_uris = [
+            f"hsm:{kid}?label=Test+SoftHSM"
+            for kid in [
+                self.hsm_keyid,
+                self.hsm_keyid_default,
+                self.hsm_keyid_odd,
+                self.hsm_keyid_priv,
+            ]
+        ]
+        self.assertEqual([uri for uri, _ in imported_all], expected_all_uris)
+
+        # Every returned (uri, key) can sign and verify
+        for uri, key in imported_all:
+            signer = Signer.from_priv_key_uri(uri, key, lambda sec: self.hsm_user_pin)
+            sig = signer.sign(b"DATA")
+            key.verify_signature(sig, b"DATA")
+
+    def test_hsm_import_all_multi_token_and_filtering(self):
+        """Test import_all() across multiple tokens and skipping unsupported/duplicate keys."""
+        second_label = "Test SoftHSM 2"
+        second_pin = "654321"
+        subprocess.run(
+            [
+                "softhsm2-util",
+                "--init-token",
+                "--free",
+                "--label",
+                second_label,
+                "--so-pin",
+                "abcd",
+                "--pin",
+                second_pin,
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        try:
+            lib = pkcs11.lib(os.environ["PYKCS11LIB"])
+            lib.reinitialize()
+            token2 = lib.get_token(token_label=second_label)
+            with token2.open(rw=True, user_pin=second_pin) as session:
+                self._generate_key_pair(session, 1, SECP384R1)
+                # Unsupported curve and duplicate keyid should be skipped
+                self._generate_key_pair(session, 10, SECP521R1)
+                self._generate_key_pair(session, 11, SECP256R1)
+                self._generate_key_pair(session, 11, SECP256R1)
+
+            # import_() without label fails when multiple tokens are present
+            with self.assertRaisesRegex(ValueError, "Multiple PKCS#11 tokens found"):
+                HSMSigner.import_()
+
+            # import_all() discovers keys across both tokens and skips 10 & 11
+            imported = HSMSigner.import_all()
+            uris = {uri for uri, _ in imported}
+            self.assertEqual(
+                uris,
+                {
+                    "hsm:1?label=Test+SoftHSM",
+                    "hsm:2?label=Test+SoftHSM",
+                    "hsm:258?label=Test+SoftHSM",
+                    "hsm:1?label=Test+SoftHSM+2",
+                },
+            )
+
+            # Filtering by token_label returns only that token's keys
+            imported_t2 = HSMSigner.import_all(token_label=second_label)
+            self.assertEqual(
+                [uri for uri, _ in imported_t2],
+                ["hsm:1?label=Test+SoftHSM+2"],
+            )
+
+            # Authenticated multi-token import passes each token's label in the prompt
+            pin_by_prompt = {
+                f"pin for {self.token_label}": self.hsm_user_pin,
+                f"pin for {second_label}": second_pin,
+            }
+            multi_pinh = mock.Mock(side_effect=lambda msg: pin_by_prompt[msg])
+            imported_auth = HSMSigner.import_all(secrets_handler=multi_pinh)
+            self.assertEqual(
+                {uri for uri, _ in imported_auth},
+                uris | {"hsm:512?label=Test+SoftHSM"},
+            )
+            self.assertEqual(
+                {call.args[0] for call in multi_pinh.call_args_list},
+                set(pin_by_prompt),
+            )
+
+            # Verify signing works for keys on both tokens
+            pins = {
+                "Test+SoftHSM": self.hsm_user_pin,
+                "Test+SoftHSM+2": second_pin,
+            }
+            for uri, key in imported:
+                pin = next(p for lbl, p in pins.items() if uri.endswith(lbl))
+                signer = Signer.from_priv_key_uri(uri, key, lambda sec, p=pin: p)
+                sig = signer.sign(b"DATA")
+                key.verify_signature(sig, b"DATA")
+        finally:
+            subprocess.run(
+                ["softhsm2-util", "--delete-token", "--token", second_label],
+                check=True,
+                stdout=subprocess.DEVNULL,
+            )
+            pkcs11.lib(os.environ["PYKCS11LIB"]).reinitialize()
 
 
 # Run the unit tests.
