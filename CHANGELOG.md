@@ -6,7 +6,7 @@
 
 * `GPGKey.verify_signature()` now raises `VerificationError` instead of
   unrelated exceptions (e.g. `binascii.Error`, `KeyError`) for malformed
-  signatures, as the `Key` API documents
+  signatures, as the `Key` API documents (#1257)
 
 ## 1.6.0
 
