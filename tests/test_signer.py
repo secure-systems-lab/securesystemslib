@@ -511,6 +511,30 @@ class TestGPGRSA(unittest.TestCase):
         with self.assertRaises(UnverifiedSignatureError):
             public_key.verify_signature(sig, self.wrong_data)
 
+    def test_gpg_verify_malformed_signature(self):
+        """Malformed signature fields raise VerificationError."""
+        uri, public_key = GPGSigner.import_(self.signing_subkey_keyid, self.gnupg_home)
+        signer = Signer.from_priv_key_uri(uri, public_key)
+        sig = signer.sign(self.test_data)
+
+        malformed = []
+        for field, value in [
+            ("sig", sig.signature + "0"),  # odd-length hex
+            ("sig", "zz" + sig.signature[2:]),  # non-hex
+            ("other_headers", "zz"),  # non-hex
+        ]:
+            sig_dict = sig.to_dict()
+            sig_dict[field] = value
+            malformed.append(Signature.from_dict(sig_dict))
+
+        sig_dict = sig.to_dict()
+        del sig_dict["other_headers"]
+        malformed.append(Signature.from_dict(sig_dict))
+
+        for bad_sig in malformed:
+            with self.assertRaises(VerificationError):
+                public_key.verify_signature(bad_sig, self.test_data)
+
     def test_gpg_fail_sign_keyid_match(self):
         """Fail signing because signature keyid does not match public key."""
         uri, public_key = GPGSigner.import_(self.default_keyid, self.gnupg_home)
