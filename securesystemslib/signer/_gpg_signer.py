@@ -51,7 +51,10 @@ class GPGKey(Key):
                 raise exceptions.UnverifiedSignatureError(
                     f"Failed to verify signature by {self.keyid}"
                 )
-        except (exceptions.UnsupportedLibraryError,) as e:
+        except exceptions.UnverifiedSignatureError:
+            raise
+
+        except Exception as e:
             logger.info("Key %s failed to verify sig: %s", self.keyid, str(e))
             raise exceptions.VerificationError(
                 f"Unknown failure to verify signature by {self.keyid}"
