@@ -1,2 +1,2 @@
-boto3~=1.44.15
-botocore~=1.44.15
+boto3~=1.44.20
+botocore~=1.44.20
