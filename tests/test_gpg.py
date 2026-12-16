@@ -17,6 +17,7 @@
 
 """
 
+import base64
 import os
 import shutil
 import tempfile
@@ -507,6 +508,101 @@ class TestCommon(unittest.TestCase):
             subkeys["70cfabf1e2f1dc60ac5c7bca10cd20d3d5bcb6ef"].get("validity_period")
             is None
         )
+
+    def test_ed25519_1octet_header_cert_and_subkey_binding(self):
+        """Verify ed25519 primary User ID self-cert and subkey binding with
+        1-octet length headers (0x98/0xb8) and new-format headers per RFC 4880."""
+        # Exported GnuPG ed25519 certify-only primary key (1y expiry) with
+        # ed25519 signing subkey (1y expiry). Both key packets have 51-octet
+        # bodies and 1-octet old-format headers (0x98 / 0xb8).
+        raw_ed25519_bundle = base64.b64decode(
+            "mDMEayJd4RYJKwYBBAHaRw8BAQdAd9UZZn+XDoiCi4GINJCOTimBATU+MWADy6bX"
+            "0R+tRQS0NFRlc3QgRWQyNTUxOSBTdWJrZXkgPGVkMjU1MTktc3Via2V5QGV4YW1w"
+            "bGUuaW52YWxpZD6IlgQTFgoAPhYhBJXY9q+UEC3s20Ol2rSx47R7C1mtBQJrIl3h"
+            "AhsBBQkB4TOABQsJCAcCBhUKCQgLAgQWAgMBAh4BAheAAAoJELSx47R7C1mtXzkB"
+            "AKi69IXz/qUo3FE9dAUccwlPtqZmLXhUSLW80QUszN8OAPwNQtQ675YbyU+oOft7"
+            "tFVRtMN1B0PvRrcZgxJeiC/hBbgzBGsiXeEWCSsGAQQB2kcPAQEHQHy/GfUyCHzX"
+            "msvv6PWVfZlFFnxyF6E05oBlG2vntcnfiPUEGBYKACYWIQSV2PavlBAt7NtDpdq0"
+            "seO0ewtZrQUCayJd4QIbAgUJAeEzgACBCRC0seO0ewtZrXYgBBkWCgAdFiEEnSWd"
+            "1SFdchkfid5s6EFAV6q4uDIFAmsiXeEACgkQ6EFAV6q4uDIo8QEAzZQEnaC66LaV"
+            "SQqPLrHcFC0yMjeoUQZYmgFqxC/YIt8BAJK9QoraKIE744wqe7l5dqko40o8UJEf"
+            "oZ24FRZ/YkcDLK4BALC8yjrHG0dc6mBbxwTiZIL1htQaoqKTi87fIvZRx9mzAP49"
+            "0eq/w7rPKH9Ibcig5chYODeUQ8D9sXcZtUEPwfziDQ=="
+        )
+        primary_fpr = "95d8f6af94102decdb43a5dab4b1e3b47b0b59ad"
+        subkey_fpr = "9d259dd5215d72191f89de6ce8414057aab8b832"
+
+        # 1. Primary key bundle verifies User ID self-cert (validity_period) and
+        #    subkey binding signature (both 1-octet length headers 0x98 / 0xb8).
+        key_by_primary = get_pubkey_bundle(raw_ed25519_bundle, primary_fpr)
+        self.assertEqual(key_by_primary["keyid"], primary_fpr)
+        self.assertEqual(key_by_primary.get("validity_period"), 31536000)
+        self.assertIn(subkey_fpr, key_by_primary["subkeys"])
+        self.assertEqual(
+            key_by_primary["subkeys"][subkey_fpr].get("validity_period"),
+            31536000,
+        )
+
+        # 2. Lookup directly by subkey fingerprint succeeds (issue #1214).
+        key_by_subkey = get_pubkey_bundle(raw_ed25519_bundle, subkey_fpr)
+        self.assertIn(subkey_fpr, key_by_subkey["subkeys"])
+
+        # 3. Re-encoding primary (0xc6), User ID (0xcd), and subkey (0xce) as
+        #    RFC 4880 new-format packets must verify identically.
+        parsed = parse_pubkey_bundle(raw_ed25519_bundle)
+        pk_info = parsed[PACKET_TYPE_PRIMARY_KEY]
+        pk_body = pk_info["packet"][pk_info["header_len"] :]
+        uid_pkt, uid_info = next(iter(parsed[PACKET_TYPE_USER_ID].items()))
+        uid_body = uid_pkt[uid_info["header_len"] :]
+        sk_pkt, sk_info = next(iter(parsed[PACKET_TYPE_SUB_KEY].items()))
+        sk_body = sk_pkt[sk_info["header_len"] :]
+
+        new_fmt_data = (
+            bytes([0xC0 | PACKET_TYPE_PRIMARY_KEY, len(pk_body)])
+            + pk_body
+            + bytes([0xC0 | PACKET_TYPE_USER_ID, len(uid_body)])
+            + uid_body
+            + b"".join(uid_info["signatures"])
+            + bytes([0xC0 | PACKET_TYPE_SUB_KEY, len(sk_body)])
+            + sk_body
+            + b"".join(sk_info["signatures"])
+        )
+        new_fmt_key = get_pubkey_bundle(new_fmt_data, subkey_fpr)
+        self.assertEqual(new_fmt_key.get("validity_period"), 31536000)
+        self.assertIn(subkey_fpr, new_fmt_key["subkeys"])
+
+        # 4. Long User ID (>= 256 bytes, 2-octet old-format header) hashes with
+        #    4-octet big-endian body length (0xb4 || len(body) || body).
+        long_uid_body = b"A" * 260
+        long_uid_pkt = b"\xb5" + len(long_uid_body).to_bytes(2, "big") + long_uid_body
+        long_uid_bundle = deepcopy(parsed)
+        long_uid_bundle[PACKET_TYPE_USER_ID] = OrderedDict(
+            [
+                (
+                    long_uid_pkt,
+                    {
+                        "header_len": 3,
+                        "body_len": 260,
+                        "signatures": uid_info["signatures"],
+                    },
+                )
+            ]
+        )
+        with patch(
+            "securesystemslib._gpg.eddsa.verify_signature", return_value=False
+        ) as mock_verify:
+            _assign_certified_key_info(long_uid_bundle)
+        self.assertEqual(mock_verify.call_count, 1)
+        signed_content = mock_verify.call_args[0][2]
+        expected_tail = b"\xb4" + (260).to_bytes(4, "big") + long_uid_body
+        self.assertTrue(signed_content.endswith(expected_tail))
+
+        # 5. Caller-constructed bundle omitting header_len falls back to
+        #    parsing the packet header directly.
+        no_hdr_bundle = deepcopy(parsed)
+        del no_hdr_bundle[PACKET_TYPE_PRIMARY_KEY]["header_len"]
+        verified_subkeys = _get_verified_subkeys(no_hdr_bundle)
+        self.assertIn(subkey_fpr, verified_subkeys)
 
     def test_get_pubkey_bundle_errors(self):
         """Test correct error raising in get_pubkey_bundle."""
