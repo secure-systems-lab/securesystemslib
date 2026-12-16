@@ -74,6 +74,9 @@ class Envelope:
         signatures = {}
         for signature in data["signatures"]:
             signature["sig"] = b64dec(signature["sig"]).hex()
+            # DSSE envelope spec, parsing rules: "keyid" is optional and an
+            # unset field is the same as set-but-empty.
+            signature.setdefault("keyid", "")
             sig = Signature.from_dict(signature)
             if sig.keyid in signatures:
                 raise ValueError(f"Multiple signatures found for keyid {sig.keyid}")
@@ -134,9 +137,9 @@ class Envelope:
                 verification.
 
         Note:
-            Mandating keyid in signatures and matching them with keyid of Key
-            in order to consider them for verification, is not DSSE spec
-            compliant (Issue #416).
+            A signature with a keyid is only tried against the key with that
+            keyid. A signature without keyid (unset or empty, as the DSSE spec
+            allows) is tried against every key.
 
         Returns:
             A dict of the threshold of unique public keys that verified a
@@ -155,13 +158,20 @@ class Envelope:
 
         for signature in self.signatures.values():
             for key in keys:
-                # If Signature keyid doesn't match with Key, skip.
-                if not key.keyid == signature.keyid:
+                # If Signature keyid doesn't match with Key, skip. A signature
+                # without keyid can come from any key: try them all.
+                if signature.keyid and key.keyid != signature.keyid:
                     continue
+
+                candidate = signature
+                if not signature.keyid:
+                    candidate = Signature(
+                        key.keyid, signature.signature, signature.unrecognized_fields
+                    )
 
                 # If a key verifies the signature, we exit and use the result.
                 try:
-                    key.verify_signature(signature, pae)
+                    key.verify_signature(candidate, pae)
                     accepted_keys[key.keyid] = key
                     break
                 except exceptions.UnverifiedSignatureError:

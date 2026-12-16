@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+* DSSE `Envelope.from_dict()` now accepts signatures without `keyid`, and
+  `Envelope.verify()` tries them against every given key, as the DSSE spec
+  requires (#416)
+
 ## 1.6.0
 
 ### Changed
