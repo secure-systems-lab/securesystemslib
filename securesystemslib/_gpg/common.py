@@ -232,6 +232,8 @@ def parse_pubkey_bundle(data):
                 key_bundle[PACKET_TYPE_PRIMARY_KEY] = {
                     "key": parse_pubkey_payload(bytearray(payload)),
                     "packet": packet,
+                    "header_len": header_len,
+                    "body_len": body_len,
                     "signatures": [],
                 }
 
@@ -304,6 +306,22 @@ def parse_pubkey_bundle(data):
     return key_bundle
 
 
+def _encode_v4_key_packet_for_signing(
+    packet: bytes, header_len: int | None = None
+) -> bytes:
+    """Encode a V4 public key or subkey packet for signing per RFC 4880 5.2.4.
+
+    RFC 4880 section 5.2.4 requires V4 key packets (primary keys and subkeys)
+    to be hashed as ``0x99 || 2-octet big-endian body length || body`` regardless
+    of the original packet's header format (e.g. 1-octet length headers used by
+    GnuPG for short ed25519 key packets, or new-format headers).
+    """
+    if header_len is None:
+        _, header_len, _, _ = gpg_util.parse_packet_header(packet)
+    body = packet[header_len:]
+    return b"\x99" + struct.pack(">H", len(body)) + body
+
+
 def _assign_certified_key_info(bundle):
     """
     <Purpose>
@@ -338,14 +356,21 @@ def _assign_certified_key_info(bundle):
     validity_period = None
     sig_creation_time = None
 
+    encoded_primary = _encode_v4_key_packet_for_signing(
+        bundle[PACKET_TYPE_PRIMARY_KEY]["packet"],
+        bundle[PACKET_TYPE_PRIMARY_KEY].get("header_len"),
+    )
+
     # Verify User ID signatures to gather information about primary key
     # (see Notes about certification signatures in RFC 4880 5.2.3.3.)
     for user_id_packet, packet_data in bundle[PACKET_TYPE_USER_ID].items():
+        user_id_body = user_id_packet[packet_data["header_len"] :]
         # Construct signed content (see RFC4880 section 5.2.4. paragraph 4)
         signed_content = (
-            bundle[PACKET_TYPE_PRIMARY_KEY]["packet"]
-            + b"\xb4\x00\x00\x00"
-            + user_id_packet[1:]
+            encoded_primary
+            + b"\xb4"
+            + struct.pack(">I", len(user_id_body))
+            + user_id_body
         )
         for signature_packet in packet_data["signatures"]:
             try:
@@ -471,6 +496,11 @@ def _get_verified_subkeys(bundle):
     # Create handler shortcut
     handler = SIGNATURE_HANDLERS[bundle[PACKET_TYPE_PRIMARY_KEY]["key"]["type"]]
 
+    encoded_primary = _encode_v4_key_packet_for_signing(
+        bundle[PACKET_TYPE_PRIMARY_KEY]["packet"],
+        bundle[PACKET_TYPE_PRIMARY_KEY].get("header_len"),
+    )
+
     # Verify subkey binding signatures and only keep verified keys
     # See notes about subkey binding signature in RFC4880 5.2.3.3
     verified_subkeys = {}
@@ -487,8 +517,8 @@ def _get_verified_subkeys(bundle):
             continue
 
         # Construct signed content (see RFC4880 section 5.2.4. paragraph 3)
-        signed_content = (
-            bundle[PACKET_TYPE_PRIMARY_KEY]["packet"] + b"\x99" + subkey_packet[1:]
+        signed_content = encoded_primary + _encode_v4_key_packet_for_signing(
+            subkey_packet, packet_data.get("header_len")
         )
 
         # Filter sub key binding signature from other signatures, e.g. subkey
