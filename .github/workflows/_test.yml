@@ -32,12 +32,6 @@ jobs:
           - python-version: "3.15"
             os: ubuntu-latest
             toxenv: min-crypto
-          - python-version: "3.15"
-            os: ubuntu-latest
-            toxenv: py-no-gpg
-          - python-version: "3.15"
-            os: ubuntu-latest
-            toxenv: py-test-gpg-fails
           - python-version: "3.11"
             os: ubuntu-latest
             toxenv: lint

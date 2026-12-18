@@ -44,7 +44,6 @@ from securesystemslib.signer import (  # noqa: F401
     AzureSigner,
     CryptoSigner,
     GCPSigner,
-    GPGKey,
     HSMSigner,
     Key,
     Signature,
@@ -63,23 +62,6 @@ class TestPublicInterfaces(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.temp_dir)
-
-    def test_gpg_functions(self):
-        """Public GPG functions must raise error on missing cryptography lib."""
-        expected_error = securesystemslib.exceptions.UnsupportedLibraryError
-        expected_error_msg = securesystemslib._gpg.functions.NO_CRYPTO_MSG
-
-        with self.assertRaises(expected_error) as ctx:
-            securesystemslib._gpg.functions.create_signature("bar")
-        self.assertEqual(expected_error_msg, str(ctx.exception))
-
-        with self.assertRaises(expected_error) as ctx:
-            securesystemslib._gpg.functions.verify_signature(None, "f00", "bar")
-        self.assertEqual(expected_error_msg, str(ctx.exception))
-
-        with self.assertRaises(expected_error) as ctx:
-            securesystemslib._gpg.functions.export_pubkey("f00")
-        self.assertEqual(expected_error_msg, str(ctx.exception))
 
     def test_sslib_key_from_crypto(self):
         """Assert raise UnsupportedLibraryError on SSlibKey.from_crypto()."""
@@ -109,10 +91,9 @@ class TestPublicInterfaces(unittest.TestCase):
     def test_signer_verify(self):
         """Assert generic VerificationError from UnsupportedLibraryError."""
         keyid = "aa"
-        sig = Signature(keyid, "aaaaaaaa", {"other_headers": "aaaaaa"})
+        sig = Signature(keyid, "aaaaaaaa")
 
         keys = [
-            GPGKey(keyid, "rsa", "pgp+rsa-pkcsv1.5", {"public": "val"}),
             SSlibKey(keyid, "rsa", "rsa-pkcs1v15-sha512", {"public": "val"}),
             SigstoreKey(
                 keyid,
