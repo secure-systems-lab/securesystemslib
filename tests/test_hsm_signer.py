@@ -184,7 +184,7 @@ class TestHSM(unittest.TestCase):
             _, _ = HSMSigner.import_(
                 self.hsm_keyid_priv, self.token_label, secrets_handler=bad_pinh
             )
-        bad_pinh.assert_called_once()
+        bad_pinh.assert_called_once_with(f"pin for {self.token_label}")
 
         # And check sign ok cases (good pin or not required pin)
         for hsm_keyid in [
@@ -199,12 +199,14 @@ class TestHSM(unittest.TestCase):
             )
             # Pin handler must be called only if public key is private
             if hsm_keyid == self.hsm_keyid_priv:
-                good_pinh.assert_called_once()
+                good_pinh.assert_called_once_with(f"pin for {self.token_label}")
             else:
                 good_pinh.assert_not_called()
 
+            good_pinh.reset_mock()
             signer = HSMSigner(hsm_keyid, key, good_pinh, self.token_label)
             sig = signer.sign(b"DATA")
+            good_pinh.assert_called_once_with(f"pin for {self.token_label}")
             key.verify_signature(sig, b"DATA")
 
             with self.assertRaises(UnverifiedSignatureError):
@@ -226,9 +228,25 @@ class TestHSM(unittest.TestCase):
             expected_uris,
         )
 
-        # Unknown label raises ValueError
-        with self.assertRaisesRegex(ValueError, "No PKCS#11 token found"):
+        # Unknown label raises ValueError listing available tokens
+        with self.assertRaisesRegex(
+            ValueError,
+            rf"No PKCS#11 token found for label Nonexistent Token \(found: {self.token_label}\)",
+        ):
             HSMSigner.import_all(token_label="Nonexistent Token")
+
+        # sign() checks token existence before requesting PIN
+        _, key = HSMSigner.import_(self.hsm_keyid_default, self.token_label)
+        missing_pinh = mock.Mock(return_value=self.hsm_user_pin)
+        missing_signer = HSMSigner(
+            self.hsm_keyid_default, key, missing_pinh, "Nonexistent Token"
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            rf"No PKCS#11 token found for label Nonexistent Token \(found: {self.token_label}\)",
+        ):
+            missing_signer.sign(b"DATA")
+        missing_pinh.assert_not_called()
 
         # Authenticated import also includes CKA_PRIVATE public keys
         good_pinh = mock.Mock(return_value=self.hsm_user_pin)
@@ -282,8 +300,19 @@ class TestHSM(unittest.TestCase):
                 self._generate_key_pair(session, 11, SECP256R1)
 
             # import_() without label fails when multiple tokens are present
-            with self.assertRaisesRegex(ValueError, "Multiple PKCS#11 tokens found"):
+            with self.assertRaisesRegex(
+                ValueError,
+                rf"Multiple PKCS#11 tokens found \(.*{self.token_label}.*\)",
+            ):
                 HSMSigner.import_()
+
+            # sign() with unlabeled URI fails before requesting PIN
+            _, key1 = HSMSigner.import_(self.hsm_keyid_default, self.token_label)
+            unlabeled_pinh = mock.Mock(return_value=self.hsm_user_pin)
+            unlabeled_signer = HSMSigner(self.hsm_keyid_default, key1, unlabeled_pinh)
+            with self.assertRaisesRegex(ValueError, "Multiple PKCS#11 tokens found"):
+                unlabeled_signer.sign(b"DATA")
+            unlabeled_pinh.assert_not_called()
 
             # import_all() discovers keys across both tokens and skips 10 & 11
             imported = HSMSigner.import_all()

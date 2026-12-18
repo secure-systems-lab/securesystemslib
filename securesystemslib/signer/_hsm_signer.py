@@ -121,15 +121,27 @@ class HSMSigner(Signer):
         lib_path = os.environ.get("PYKCS11LIB")
         if not lib_path:
             raise ValueError("PYKCS11LIB environment variable must be set")
+        lib = pkcs11.lib(lib_path)
         tokens = list(
-            pkcs11.lib(lib_path).get_tokens(
+            lib.get_tokens(
                 token_label=token_label,
                 token_flags=pkcs11.TokenFlag.TOKEN_INITIALIZED,
             )
         )
         if not tokens:
-            label_str = f" for label {token_label}" if token_label else ""
-            raise ValueError(f"No PKCS#11 token found{label_str}")
+            if token_label:
+                available = [
+                    t.label
+                    for t in lib.get_tokens(
+                        token_flags=pkcs11.TokenFlag.TOKEN_INITIALIZED
+                    )
+                    if t.label
+                ]
+                found_str = f" (found: {', '.join(available)})" if available else ""
+                raise ValueError(
+                    f"No PKCS#11 token found for label {token_label}{found_str}"
+                )
+            raise ValueError("No PKCS#11 token found")
         return tokens
 
     @classmethod
@@ -138,8 +150,16 @@ class HSMSigner(Signer):
         tokens = cls._find_tokens(token_label)
         if len(tokens) > 1:
             label_str = f" for label {token_label}" if token_label else ""
-            raise ValueError(f"Multiple PKCS#11 tokens found{label_str}")
+            labels = [t.label for t in tokens if t.label]
+            found_str = f" ({', '.join(labels)})" if labels else ""
+            raise ValueError(f"Multiple PKCS#11 tokens found{label_str}{found_str}")
         return tokens[0]
+
+    @classmethod
+    def _secret_msg(cls, token: pkcs11.Token) -> str:
+        if token.label:
+            return f"{cls.SECRETS_HANDLER_MSG} for {token.label}"
+        return cls.SECRETS_HANDLER_MSG
 
     @classmethod
     def _build_uri(cls, hsm_keyid: int, token_label: str | None) -> str:
@@ -276,7 +296,7 @@ class HSMSigner(Signer):
                 raise ValueError(
                     "No keys found unauthenticated and no secrets handler provided"
                 )
-            pin = secrets_handler(cls.SECRETS_HANDLER_MSG)
+            pin = secrets_handler(cls._secret_msg(token))
             with token.open(user_pin=pin) as session:
                 pubkey = cls._find_pub_key(session, hsm_keyid)
 
@@ -321,12 +341,7 @@ class HSMSigner(Signer):
         for token in cls._find_tokens(token_label):
             user_pin = None
             if secrets_handler is not None:
-                secret_msg = (
-                    f"{cls.SECRETS_HANDLER_MSG} for {token.label}"
-                    if token.label
-                    else cls.SECRETS_HANDLER_MSG
-                )
-                user_pin = secrets_handler(secret_msg)
+                user_pin = secrets_handler(cls._secret_msg(token))
             with token.open(user_pin=user_pin) as session:
                 for hsm_keyid, pubkey in cls._find_pub_keys(session):
                     uri = cls._build_uri(hsm_keyid, token.label)
@@ -374,8 +389,8 @@ class HSMSigner(Signer):
         hasher = hashlib.new(name=f"sha{self.public_key.scheme[-3:]}")
         hasher.update(payload)
 
-        pin = self.pin_handler(self.SECRETS_HANDLER_MSG)
         token = self._find_token(self.token_label)
+        pin = self.pin_handler(self._secret_msg(token))
 
         with token.open(user_pin=pin) as session:
             key = self._find_signing_key(session, self.hsm_keyid)
