@@ -3,7 +3,6 @@
 import copy
 import json
 import os
-import shutil
 import tempfile
 import unittest
 import warnings
@@ -16,7 +15,6 @@ from cryptography.hazmat.primitives.serialization import (
     load_pem_public_key,
 )
 
-from securesystemslib._gpg.constants import have_gpg
 from securesystemslib.exceptions import (
     FormatError,
     KeyMismatchError,
@@ -28,8 +26,6 @@ from securesystemslib.signer import (
     KEY_FOR_TYPE_AND_SCHEME,
     SIGNER_FOR_URI_SCHEME,
     CryptoSigner,
-    GPGKey,
-    GPGSigner,
     Key,
     SecretsHandler,
     Signature,
@@ -54,7 +50,6 @@ class TestKey(unittest.TestCase):
                 "keytype": keytype,
                 "scheme": scheme,
                 "extra": "somedata",
-                "hashes": ["only recognized by GPGKey"],
                 "keyval": {
                     "public": "pubkeyval",
                     "foo": "bar",
@@ -465,129 +460,6 @@ class TestSigner(unittest.TestCase):
         sig = Signature("aa", "bb", {"extra": b"binary"})
 
         self.assertIsInstance(hash(sig), int)
-
-
-@unittest.skipIf(not have_gpg(), "gpg not found")
-class TestGPGRSA(unittest.TestCase):
-    """Test RSA gpg signature creation and verification."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.default_keyid = "8465a1e2e0fb2b40adb2478e18fb3f537e0c8a17"
-        cls.signing_subkey_keyid = "c5a0abe6ec19d0d65f85e2c39be9df5131d924e9"
-
-        # Create directory to run the tests without having everything blow up.
-        cls.working_dir = os.getcwd()
-        cls.test_data = b"test_data"
-        cls.wrong_data = b"something malicious"
-
-        # Find demo files.
-        gpg_keyring_path = os.path.join(
-            os.path.dirname(os.path.realpath(__file__)), "gpg_keyrings", "rsa"
-        )
-
-        cls.test_dir = os.path.realpath(tempfile.mkdtemp())
-        cls.gnupg_home = "rsa"
-        shutil.copytree(gpg_keyring_path, os.path.join(cls.test_dir, cls.gnupg_home))
-        os.chdir(cls.test_dir)
-
-    @classmethod
-    def tearDownClass(cls):
-        """Change back to initial working dir and remove temp test directory."""
-
-        os.chdir(cls.working_dir)
-        shutil.rmtree(cls.test_dir)
-
-    def test_gpg_sign_and_verify_object(self):
-        """Create a signature using a specific key on the keyring."""
-
-        uri, public_key = GPGSigner.import_(self.signing_subkey_keyid, self.gnupg_home)
-
-        signer = Signer.from_priv_key_uri(uri, public_key)
-        sig = signer.sign(self.test_data)
-
-        public_key.verify_signature(sig, self.test_data)
-
-        with self.assertRaises(UnverifiedSignatureError):
-            public_key.verify_signature(sig, self.wrong_data)
-
-    def test_gpg_fail_sign_keyid_match(self):
-        """Fail signing because signature keyid does not match public key."""
-        uri, public_key = GPGSigner.import_(self.default_keyid, self.gnupg_home)
-        signer = Signer.from_priv_key_uri(uri, public_key)
-
-        # Fail because we imported main key, but gpg favors signing subkey
-        with self.assertRaises(ValueError):
-            signer.sign(self.test_data)
-
-    def test_gpg_fail_import_keyid_match(self):
-        """Fail key import because passed keyid does not match returned key."""
-
-        # gpg exports the right key, but we require an exact keyid match
-        non_matching_keyid = self.default_keyid.upper()
-        with self.assertRaises(ValueError):
-            GPGSigner.import_(non_matching_keyid, self.gnupg_home)
-
-    def test_gpg_fail_sign_expired_key(self):
-        """Signing fails with non-zero exit code if key is expired."""
-        expired_key = "e8ac80c924116dabb51d4b987cb07d6d2c199c7c"
-
-        uri, public_key = GPGSigner.import_(expired_key, self.gnupg_home)
-        signer = Signer.from_priv_key_uri(uri, public_key)
-        with self.assertRaises(OSError):
-            signer.sign(self.test_data)
-
-    def test_gpg_signer_load_with_bad_scheme(self):
-        """Load from priv key uri with wrong uri scheme."""
-        key = GPGKey("aa", "rsa", "pgp+rsa-pkcsv1.5", {"public": "val"})
-        with self.assertRaises(ValueError):
-            GPGSigner.from_priv_key_uri("wrong:", key)
-
-    def test_gpg_signer_load_with_bad_key(self):
-        """Load from priv key uri with wrong pubkey type."""
-        key = SSlibKey("aa", "rsa", "rsassa-pss-sha256", {"public": "val"})
-        with self.assertRaises(ValueError):
-            GPGSigner.from_priv_key_uri("gnupg:", key)
-
-    def test_gpg_signature_legacy_data_structure(self):
-        """Test custom fields and legacy data structure in gpg signatures."""
-        _, public_key = GPGSigner.import_(self.signing_subkey_keyid, self.gnupg_home)
-        signer = GPGSigner(public_key, homedir=self.gnupg_home)
-        sig = signer.sign(self.test_data)
-        self.assertIn("other_headers", sig.unrecognized_fields)
-
-        sig_dict = GPGSigner._sig_to_legacy_dict(sig)
-        self.assertIn("signature", sig_dict)
-        self.assertNotIn("sig", sig_dict)
-        sig2 = GPGSigner._sig_from_legacy_dict(sig_dict)
-        self.assertEqual(sig, sig2)
-
-    def test_gpg_key_legacy_data_structure(self):
-        """Test legacy data structure conversion in gpg keys."""
-        _, public_key = GPGSigner.import_(self.signing_subkey_keyid, self.gnupg_home)
-        legacy_fields = {"keyid", "type", "method"}
-        fields = {"keytype", "scheme"}
-
-        legacy_dict = GPGSigner._key_to_legacy_dict(public_key)
-        for field in legacy_fields:
-            self.assertIn(field, legacy_dict)
-
-        for field in fields:
-            self.assertNotIn(field, legacy_dict)
-
-        self.assertEqual(public_key, GPGSigner._key_from_legacy_dict(legacy_dict))
-
-    def test_gpg_key__eq__(self):
-        """Test GPGKey.__eq__() ."""
-        key1 = GPGKey("aa", "rsa", "pgp+rsa-pkcsv1.5", {"public": "val"})
-        key2 = copy.deepcopy(key1)
-        self.assertEqual(key1, key2)
-
-        key2.keyid = "bb"
-        self.assertNotEqual(key1, key2)
-
-        other_key = SSlibKey("aa", "rsa", "rsassa-pss-sha256", {"public": "val"})
-        self.assertNotEqual(key1, other_key)
 
 
 class TestUtils(unittest.TestCase):

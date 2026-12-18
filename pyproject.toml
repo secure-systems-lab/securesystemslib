@@ -99,7 +99,6 @@ show_error_codes = "True"
 
 exclude = [
   "^securesystemslib/_vendor/",
-  "^securesystemslib/_gpg/",
   "^securesystemslib/hash.py",
 ]
 
@@ -116,7 +115,6 @@ ignore_missing_imports = "True"
 
 [[tool.mypy.overrides]]
 module = [
-  "securesystemslib._gpg.*",
   "securesystemslib._vendor.*",
 ]
 follow_imports = "skip"
