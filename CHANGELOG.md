@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+* AWS KMS ML-DSA signing with the ML-DSA-44, ML-DSA-65 and ML-DSA-87
+  parameter sets and the TAP 21 signing message format.
+
+### Changed
+
+* The `awskms` extra now requires `cryptography>=48.0.0` for ML-DSA support.
+
 ## 1.6.0
 
 ### Changed
