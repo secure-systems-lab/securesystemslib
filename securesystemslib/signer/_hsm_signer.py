@@ -121,33 +121,25 @@ class HSMSigner(Signer):
         lib_path = os.environ.get("PYKCS11LIB")
         if not lib_path:
             raise ValueError("PYKCS11LIB environment variable must be set")
-        lib = pkcs11.lib(lib_path)
-        tokens = list(
-            lib.get_tokens(
+        return list(
+            pkcs11.lib(lib_path).get_tokens(
                 token_label=token_label,
                 token_flags=pkcs11.TokenFlag.TOKEN_INITIALIZED,
             )
         )
-        if not tokens:
-            if token_label:
-                available = [
-                    t.label
-                    for t in lib.get_tokens(
-                        token_flags=pkcs11.TokenFlag.TOKEN_INITIALIZED
-                    )
-                    if t.label
-                ]
-                found_str = f" (found: {', '.join(available)})" if available else ""
-                raise ValueError(
-                    f"No PKCS#11 token found for label {token_label}{found_str}"
-                )
-            raise ValueError("No PKCS#11 token found")
-        return tokens
 
     @classmethod
     def _find_token(cls, token_label: str | None = None) -> pkcs11.Token:
         """Return the single PKCS#11 token that matches token_label."""
         tokens = cls._find_tokens(token_label)
+        if not tokens:
+            if token_label:
+                available = [t.label for t in cls._find_tokens() if t.label]
+                found_str = f" (found: {', '.join(available)})" if available else ""
+                raise ValueError(
+                    f"No PKCS#11 token found for label {token_label}{found_str}"
+                )
+            raise ValueError("No PKCS#11 token found")
         if len(tokens) > 1:
             label_str = f" for label {token_label}" if token_label else ""
             labels = [t.label for t in tokens if t.label]
@@ -329,7 +321,7 @@ class HSMSigner(Signer):
         Raises:
             UnsupportedLibraryError: ``python-pkcs11`` and ``cryptography``
                 libraries not found.
-            ValueError: ``PYKCS11LIB`` is unset or no matching HSM token was found.
+            ValueError: ``PYKCS11LIB`` is unset.
         """
         if CRYPTO_IMPORT_ERROR:
             raise UnsupportedLibraryError(CRYPTO_IMPORT_ERROR)

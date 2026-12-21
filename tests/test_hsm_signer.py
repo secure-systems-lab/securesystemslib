@@ -228,12 +228,8 @@ class TestHSM(unittest.TestCase):
             expected_uris,
         )
 
-        # Unknown label raises ValueError listing available tokens
-        with self.assertRaisesRegex(
-            ValueError,
-            rf"No PKCS#11 token found for label Nonexistent Token \(found: {self.token_label}\)",
-        ):
-            HSMSigner.import_all(token_label="Nonexistent Token")
+        # Unknown label returns an empty list
+        self.assertEqual(HSMSigner.import_all(token_label="Nonexistent Token"), [])
 
         # sign() checks token existence before requesting PIN
         _, key = HSMSigner.import_(self.hsm_keyid_default, self.token_label)
