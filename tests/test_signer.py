@@ -50,20 +50,21 @@ class TestKey(unittest.TestCase):
     def test_key_from_to_dict(self):
         """Test to/from_dict for known keytype/scheme combos"""
         for (keytype, scheme), key_impl in KEY_FOR_TYPE_AND_SCHEME.items():
-            keydict = {
-                "keytype": keytype,
-                "scheme": scheme,
-                "extra": "somedata",
-                "hashes": ["only recognized by GPGKey"],
-                "keyval": {
-                    "public": "pubkeyval",
-                    "foo": "bar",
-                },
-            }
+            with self.subTest(keytype=keytype, scheme=scheme):
+                keydict = {
+                    "keytype": keytype,
+                    "scheme": scheme,
+                    "extra": "somedata",
+                    "hashes": ["only recognized by GPGKey"],
+                    "keyval": {
+                        "public": "pubkeyval",
+                        "foo": "bar",
+                    },
+                }
 
-            key = Key.from_dict("aa", copy.deepcopy(keydict))
-            self.assertIsInstance(key, key_impl)
-            self.assertDictEqual(keydict, key.to_dict())
+                key = Key.from_dict("aa", copy.deepcopy(keydict))
+                self.assertIsInstance(key, key_impl)
+                self.assertDictEqual(keydict, key.to_dict())
 
     def test_key_hash(self):
         """Keys should be hashable, even with dict keyval and extra fields."""
@@ -94,32 +95,34 @@ class TestKey(unittest.TestCase):
             },
         ]
         for keydict in invalid_dicts:
-            with self.assertRaises((KeyError, ValueError)):
-                Key.from_dict("aa", keydict)
+            with self.subTest(keydict=keydict):
+                with self.assertRaises((KeyError, ValueError)):
+                    Key.from_dict("aa", keydict)
 
     def test_sha224_schemes_require_explicit_registration(self):
         """SHA-224 keys require callers to opt into the registry."""
         for scheme in SHA224_SCHEMES:
-            key_type_scheme = ("rsa", scheme)
-            key_dict = {
-                "keytype": "rsa",
-                "scheme": scheme,
-                "keyval": {"public": "pubkeyval"},
-            }
+            with self.subTest(scheme=scheme):
+                key_type_scheme = ("rsa", scheme)
+                key_dict = {
+                    "keytype": "rsa",
+                    "scheme": scheme,
+                    "keyval": {"public": "pubkeyval"},
+                }
 
-            self.assertNotIn(key_type_scheme, KEY_FOR_TYPE_AND_SCHEME)
-            with self.assertRaisesRegex(
-                ValueError, f"Unsupported public key rsa/{scheme}"
-            ):
-                Key.from_dict("aa", copy.deepcopy(key_dict))
+                self.assertNotIn(key_type_scheme, KEY_FOR_TYPE_AND_SCHEME)
+                with self.assertRaisesRegex(
+                    ValueError, f"Unsupported public key rsa/{scheme}"
+                ):
+                    Key.from_dict("aa", copy.deepcopy(key_dict))
 
-            try:
-                KEY_FOR_TYPE_AND_SCHEME[key_type_scheme] = SSlibKey
-                key = Key.from_dict("aa", copy.deepcopy(key_dict))
-                self.assertIsInstance(key, SSlibKey)
-                self.assertDictEqual(key_dict, key.to_dict())
-            finally:
-                KEY_FOR_TYPE_AND_SCHEME.pop(key_type_scheme, None)
+                try:
+                    KEY_FOR_TYPE_AND_SCHEME[key_type_scheme] = SSlibKey
+                    key = Key.from_dict("aa", copy.deepcopy(key_dict))
+                    self.assertIsInstance(key, SSlibKey)
+                    self.assertDictEqual(key_dict, key.to_dict())
+                finally:
+                    KEY_FOR_TYPE_AND_SCHEME.pop(key_type_scheme, None)
 
     def test_key_verify_signature(self):
         """Verify known signatures for all supported keytype/scheme combos.
@@ -324,12 +327,13 @@ class TestSSlibKey(unittest.TestCase):
             return crypto_key
 
         for keytype, default_scheme, default_keyid, fname in test_data:
-            crypto_key = _from_file(PEMS_DIR / fname)
-            key = SSlibKey.from_crypto(crypto_key)
-            self.assertEqual(key.keytype, keytype)
-            self.assertEqual(key.scheme, default_scheme)
-            self.assertEqual(key.keyid, default_keyid)
-            self.assertEqual(key._crypto_key(), crypto_key)
+            with self.subTest(keytype=keytype, fname=fname):
+                crypto_key = _from_file(PEMS_DIR / fname)
+                key = SSlibKey.from_crypto(crypto_key)
+                self.assertEqual(key.keytype, keytype)
+                self.assertEqual(key.scheme, default_scheme)
+                self.assertEqual(key.keyid, default_keyid)
+                self.assertEqual(key._crypto_key(), crypto_key)
 
         # Test with non-default scheme/keyid
         crypto_key = _from_file(PEMS_DIR / "rsa_public.pem")
@@ -374,9 +378,10 @@ class TestSSlibKey(unittest.TestCase):
             )
 
         for keytype, scheme, val in test_data:
-            key = SSlibKey("fake", keytype, scheme, {"public": val})
-            with self.assertRaises(ValueError):
-                key._verify(b"fakesig", b"fakedata")
+            with self.subTest(keytype=keytype, scheme=scheme):
+                key = SSlibKey("fake", keytype, scheme, {"public": val})
+                with self.assertRaises(ValueError):
+                    key._verify(b"fakesig", b"fakedata")
 
 
 class TestSigner(unittest.TestCase):
@@ -663,14 +668,15 @@ class TestCryptoSigner(unittest.TestCase):
     def test_init(self):
         """Test CryptoSigner constructor."""
         for name, private_key in self.keys.items():
-            keytype = self.expected_keytypes[name]
-            # Init w/o public key (public key is created from private key)
-            signer = CryptoSigner(private_key)
-            self.assertEqual(keytype, signer.public_key.keytype)
+            with self.subTest(key=name):
+                keytype = self.expected_keytypes[name]
+                # Init w/o public key (public key is created from private key)
+                signer = CryptoSigner(private_key)
+                self.assertEqual(keytype, signer.public_key.keytype)
 
-            # Re-init with passed public key
-            signer2 = CryptoSigner(private_key, signer.public_key)
-            self.assertEqual(keytype, signer2.public_key.keytype)
+                # Re-init with passed public key
+                signer2 = CryptoSigner(private_key, signer.public_key)
+                self.assertEqual(keytype, signer2.public_key.keytype)
 
     def test_init_key_mismatch(self):
         """Test that private and public keys must belong to the same key pair."""
@@ -723,12 +729,13 @@ class TestCryptoSigner(unittest.TestCase):
         for name, private_key in self.keys.items():
             public_key = SSlibKey.from_crypto(private_key.public_key())
             for scheme in self.schemes[name]:
-                public_key.scheme = scheme
-                signer = CryptoSigner(private_key, public_key)
-                sig = signer.sign(b"DATA")
-                self.assertIsNone(signer.public_key.verify_signature(sig, b"DATA"))
-                with self.assertRaises(UnverifiedSignatureError):
-                    signer.public_key.verify_signature(sig, b"NOT DATA")
+                with self.subTest(key=name, scheme=scheme):
+                    public_key.scheme = scheme
+                    signer = CryptoSigner(private_key, public_key)
+                    sig = signer.sign(b"DATA")
+                    self.assertIsNone(signer.public_key.verify_signature(sig, b"DATA"))
+                    with self.assertRaises(UnverifiedSignatureError):
+                        signer.public_key.verify_signature(sig, b"NOT DATA")
 
     def test_from_priv_key_uri(self):
         """Test load and use PEM/PKCS#8 files for each sslib keytype"""
@@ -752,22 +759,27 @@ class TestCryptoSigner(unittest.TestCase):
                 public_key.keytype = keytype_override
 
             for use_prefix in [True, False]:
-                if use_prefix:
-                    # uri path is relative from CRYPTO_SIGNER_PATH_PREFIX
-                    os.environ["CRYPTO_SIGNER_PATH_PREFIX"] = str(PEMS_DIR)
-                    uri = f"file2:{priv_fname}"
-                else:
-                    with suppress(KeyError):
-                        del os.environ["CRYPTO_SIGNER_PATH_PREFIX"]
-                    uri = f"file2:{PEMS_DIR / priv_fname}"
+                with self.subTest(
+                    pub_fname=pub_fname,
+                    keytype_override=keytype_override,
+                    use_prefix=use_prefix,
+                ):
+                    if use_prefix:
+                        # uri path is relative from CRYPTO_SIGNER_PATH_PREFIX
+                        os.environ["CRYPTO_SIGNER_PATH_PREFIX"] = str(PEMS_DIR)
+                        uri = f"file2:{priv_fname}"
+                    else:
+                        with suppress(KeyError):
+                            del os.environ["CRYPTO_SIGNER_PATH_PREFIX"]
+                        uri = f"file2:{PEMS_DIR / priv_fname}"
 
-                signer = Signer.from_priv_key_uri(uri, public_key)
-                self.assertIsInstance(signer, CryptoSigner)
+                    signer = Signer.from_priv_key_uri(uri, public_key)
+                    self.assertIsInstance(signer, CryptoSigner)
 
-                sig = signer.sign(b"DATA")
-                self.assertIsNone(signer.public_key.verify_signature(sig, b"DATA"))
-                with self.assertRaises(UnverifiedSignatureError):
-                    signer.public_key.verify_signature(sig, b"NOT DATA")
+                    sig = signer.sign(b"DATA")
+                    self.assertIsNone(signer.public_key.verify_signature(sig, b"DATA"))
+                    with self.assertRaises(UnverifiedSignatureError):
+                        signer.public_key.verify_signature(sig, b"NOT DATA")
 
         with self.assertRaises(OSError):
             # file not found
@@ -784,14 +796,15 @@ class TestCryptoSigner(unittest.TestCase):
         if MLDSA_IMPORT_ERROR is None:
             test_data.append((CryptoSigner.generate_mldsa, "ml-dsa", "ml-dsa-65/1"))
         for generate, keytype, default_scheme in test_data:
-            signer = generate()
-            self.assertEqual(signer.public_key.keytype, keytype)
-            self.assertEqual(signer.public_key.scheme, default_scheme)
+            with self.subTest(keytype=keytype):
+                signer = generate()
+                self.assertEqual(signer.public_key.keytype, keytype)
+                self.assertEqual(signer.public_key.scheme, default_scheme)
 
-            sig = signer.sign(b"DATA")
-            self.assertIsNone(signer.public_key.verify_signature(sig, b"DATA"))
-            with self.assertRaises(UnverifiedSignatureError):
-                signer.public_key.verify_signature(sig, b"NOT DATA")
+                sig = signer.sign(b"DATA")
+                self.assertIsNone(signer.public_key.verify_signature(sig, b"DATA"))
+                with self.assertRaises(UnverifiedSignatureError):
+                    signer.public_key.verify_signature(sig, b"NOT DATA")
 
     def test_generate_ecdsa_scheme(self):
         """Test generate ecdsa signer for each ecdsa scheme"""
@@ -800,12 +813,13 @@ class TestCryptoSigner(unittest.TestCase):
             "ecdsa-sha2-nistp384",
             "ecdsa-sha2-nistp521",
         ]:
-            signer = CryptoSigner.generate_ecdsa(scheme=scheme)
-            self.assertEqual(signer.public_key.keytype, "ecdsa")
-            self.assertEqual(signer.public_key.scheme, scheme)
+            with self.subTest(scheme=scheme):
+                signer = CryptoSigner.generate_ecdsa(scheme=scheme)
+                self.assertEqual(signer.public_key.keytype, "ecdsa")
+                self.assertEqual(signer.public_key.scheme, scheme)
 
-            sig = signer.sign(b"DATA")
-            self.assertIsNone(signer.public_key.verify_signature(sig, b"DATA"))
+                sig = signer.sign(b"DATA")
+                self.assertIsNone(signer.public_key.verify_signature(sig, b"DATA"))
 
         with self.assertRaises(ValueError):
             CryptoSigner.generate_ecdsa(scheme="ecdsa-sha2-nistp192")
@@ -818,10 +832,11 @@ class TestCryptoSigner(unittest.TestCase):
         """
         signer = CryptoSigner.generate_ecdsa(scheme="ecdsa-sha2-nistp384")
         for scheme in ["ecdsa-sha2-nistp256", "ecdsa-sha2-nistp521"]:
-            public_key = copy.copy(signer.public_key)
-            public_key.scheme = scheme
-            with self.assertRaises(ValueError):
-                CryptoSigner(signer._private_key, public_key)
+            with self.subTest(scheme=scheme):
+                public_key = copy.copy(signer.public_key)
+                public_key.scheme = scheme
+                with self.assertRaises(ValueError):
+                    CryptoSigner(signer._private_key, public_key)
 
     def test_private_bytes(self):
         """Test private_bytes -> from_priv_key_uri"""
@@ -832,17 +847,18 @@ class TestCryptoSigner(unittest.TestCase):
                 pems.append("mldsa65")
 
             for pem in pems:
-                with open(PEMS_DIR / f"{pem}_private.pem", "rb") as f:
-                    privkey = load_pem_private_key(f.read(), None)
-                    signer = CryptoSigner(privkey)
+                with self.subTest(pem=pem):
+                    with open(PEMS_DIR / f"{pem}_private.pem", "rb") as f:
+                        privkey = load_pem_private_key(f.read(), None)
+                        signer = CryptoSigner(privkey)
 
-                with open(priv_key_path, "wb") as f:
-                    f.write(signer.private_bytes)
+                    with open(priv_key_path, "wb") as f:
+                        f.write(signer.private_bytes)
 
-                signer2 = Signer.from_priv_key_uri(
-                    f"file2:{priv_key_path}", signer.public_key
-                )
-                self.assertEqual(signer.private_bytes, signer2.private_bytes)
+                    signer2 = Signer.from_priv_key_uri(
+                        f"file2:{priv_key_path}", signer.public_key
+                    )
+                    self.assertEqual(signer.private_bytes, signer2.private_bytes)
 
     def test_custom_crypto_signer(self):
         # setup
