@@ -31,7 +31,6 @@ from securesystemslib.signer._constants import (
 )
 from securesystemslib.signer._crypto_signer import CryptoSigner
 from securesystemslib.signer._gcp_signer import GCPSigner
-from securesystemslib.signer._gpg_signer import GPGKey, GPGSigner
 from securesystemslib.signer._hsm_signer import HSMSigner
 from securesystemslib.signer._key import KEY_FOR_TYPE_AND_SCHEME, Key, SSlibKey
 from securesystemslib.signer._signature import Signature
@@ -50,7 +49,6 @@ SIGNER_FOR_URI_SCHEME.update(
         CryptoSigner.SCHEME: CryptoSigner,
         GCPSigner.SCHEME: GCPSigner,
         HSMSigner.SCHEME: HSMSigner,
-        GPGSigner.SCHEME: GPGSigner,
         AzureSigner.SCHEME: AzureSigner,
         AWSSigner.SCHEME: AWSSigner,
         VaultSigner.SCHEME: VaultSigner,
@@ -82,9 +80,6 @@ KEY_FOR_TYPE_AND_SCHEME.update(
         (KEY_TYPE_RSA, RSA_PKCS1V15_SHA256): SSlibKey,
         (KEY_TYPE_RSA, RSA_PKCS1V15_SHA384): SSlibKey,
         (KEY_TYPE_RSA, RSA_PKCS1V15_SHA512): SSlibKey,
-        (KEY_TYPE_RSA, "pgp+rsa-pkcsv1.5"): GPGKey,
-        ("dsa", "pgp+dsa-fips-180-2"): GPGKey,
-        ("eddsa", "pgp+eddsa-ed25519"): GPGKey,
     }
 )
 
