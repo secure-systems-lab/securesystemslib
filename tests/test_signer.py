@@ -36,12 +36,12 @@ from securesystemslib.signer import (
     Signer,
     SSlibKey,
 )
+from securesystemslib.signer._crypto_utils import get_hash_algorithm
 from securesystemslib.signer._key import MLDSA_IMPORT_ERROR
 from securesystemslib.signer._utils import compute_default_keyid
 
 DATA_DIR = Path(__file__).parent / "data"
 PEMS_DIR = DATA_DIR / "pems"
-SHA224_SCHEMES = ("rsassa-pss-sha224", "rsa-pkcs1v15-sha224")
 
 
 class TestKey(unittest.TestCase):
@@ -97,29 +97,36 @@ class TestKey(unittest.TestCase):
             with self.assertRaises((KeyError, ValueError)):
                 Key.from_dict("aa", keydict)
 
-    def test_sha224_schemes_require_explicit_registration(self):
-        """SHA-224 keys require callers to opt into the registry."""
-        for scheme in SHA224_SCHEMES:
-            key_type_scheme = ("rsa", scheme)
-            key_dict = {
-                "keytype": "rsa",
-                "scheme": scheme,
-                "keyval": {"public": "pubkeyval"},
-            }
+    def test_sha224_schemes_unsupported(self):
+        """Removed SHA-224 RSA schemes and sha224 hash helper are rejected."""
+        with self.assertRaisesRegex(ValueError, "Unsupported hash algorithm: sha224"):
+            get_hash_algorithm("sha224")
 
-            self.assertNotIn(key_type_scheme, KEY_FOR_TYPE_AND_SCHEME)
-            with self.assertRaisesRegex(
-                ValueError, f"Unsupported public key rsa/{scheme}"
-            ):
-                Key.from_dict("aa", copy.deepcopy(key_dict))
+        rsa_priv = load_pem_private_key(
+            (PEMS_DIR / "rsa_private.pem").read_bytes(), None
+        )
+        rsa_pub = (PEMS_DIR / "rsa_public.pem").read_text()
 
-            try:
-                KEY_FOR_TYPE_AND_SCHEME[key_type_scheme] = SSlibKey
-                key = Key.from_dict("aa", copy.deepcopy(key_dict))
-                self.assertIsInstance(key, SSlibKey)
-                self.assertDictEqual(key_dict, key.to_dict())
-            finally:
-                KEY_FOR_TYPE_AND_SCHEME.pop(key_type_scheme, None)
+        for scheme in ("rsassa-pss-sha224", "rsa-pkcs1v15-sha224"):
+            with self.subTest(scheme=scheme):
+                key_dict = {
+                    "keytype": "rsa",
+                    "scheme": scheme,
+                    "keyval": {"public": rsa_pub},
+                }
+                self.assertNotIn(("rsa", scheme), KEY_FOR_TYPE_AND_SCHEME)
+                with self.assertRaisesRegex(
+                    ValueError, f"Unsupported public key rsa/{scheme}"
+                ):
+                    Key.from_dict("aa", key_dict)
+
+                key = SSlibKey("aa", "rsa", scheme, {"public": rsa_pub})
+                with self.assertRaises(ValueError):
+                    key.get_hash_algorithm_name()
+                with self.assertRaises(ValueError):
+                    key.get_padding_name()
+                with self.assertRaises(ValueError):
+                    CryptoSigner(rsa_priv, key)
 
     def test_key_verify_signature(self):
         """Verify known signatures for all supported keytype/scheme combos.
@@ -145,10 +152,7 @@ class TestKey(unittest.TestCase):
                         "public": public,
                     },
                 }
-                if vector["scheme"] in SHA224_SCHEMES:
-                    key = SSlibKey.from_dict(vector["keyid"], key_dict)
-                else:
-                    key = Key.from_dict(vector["keyid"], key_dict)
+                key = Key.from_dict(vector["keyid"], key_dict)
 
                 sig = Signature.from_dict(
                     {
@@ -335,10 +339,10 @@ class TestSSlibKey(unittest.TestCase):
         crypto_key = _from_file(PEMS_DIR / "rsa_public.pem")
         key = SSlibKey.from_crypto(
             crypto_key,
-            scheme="rsa-pkcs1v15-sha224",
+            scheme="rsa-pkcs1v15-sha256",
             keyid="abcdef",
         )
-        self.assertEqual(key.scheme, "rsa-pkcs1v15-sha224")
+        self.assertEqual(key.scheme, "rsa-pkcs1v15-sha256")
         self.assertEqual(key.keyid, "abcdef")
 
     def test_verify_invalid_keytype_scheme(self):
@@ -356,6 +360,8 @@ class TestSSlibKey(unittest.TestCase):
             ("ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", ecdsa_nistp384),
             ("ecdsa-sha2-nistp256", "ecdsa-sha2-nistp521", ecdsa_nistp521),
             ("rsa", "ed25519", ed25519),
+            ("rsa", "rsassa-pss-sha224", rsa),
+            ("rsa", "rsa-pkcs1v15-sha224", rsa),
             # bad key type (pem formatted keys only)
             ("rsa", "rsassa-pss-sha256", ecdsa_nistp256),
             ("ecdsa", "ecdsa-sha2-nistp256", rsa),
@@ -624,11 +630,9 @@ class TestCryptoSigner(unittest.TestCase):
                 "rsa",
                 "rsa",
                 [
-                    "rsassa-pss-sha224",
                     "rsassa-pss-sha256",
                     "rsassa-pss-sha384",
                     "rsassa-pss-sha512",
-                    "rsa-pkcs1v15-sha224",
                     "rsa-pkcs1v15-sha256",
                     "rsa-pkcs1v15-sha384",
                     "rsa-pkcs1v15-sha512",
