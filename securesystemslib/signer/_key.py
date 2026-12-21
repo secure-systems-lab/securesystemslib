@@ -29,11 +29,9 @@ from securesystemslib.signer._constants import (
     MLDSA_44_1,
     MLDSA_65_1,
     MLDSA_87_1,
-    RSA_PKCS1V15_SHA224,
     RSA_PKCS1V15_SHA256,
     RSA_PKCS1V15_SHA384,
     RSA_PKCS1V15_SHA512,
-    RSASSA_PSS_SHA224,
     RSASSA_PSS_SHA256,
     RSASSA_PSS_SHA384,
     RSASSA_PSS_SHA512,
@@ -270,11 +268,9 @@ class SSlibKey(Key):
         """Get hash algorithm name for scheme. Raise
         ValueError if the scheme is not a supported pre-hash scheme."""
         if self.scheme in [
-            RSASSA_PSS_SHA224,
             RSASSA_PSS_SHA256,
             RSASSA_PSS_SHA384,
             RSASSA_PSS_SHA512,
-            RSA_PKCS1V15_SHA224,
             RSA_PKCS1V15_SHA256,
             RSA_PKCS1V15_SHA384,
             RSA_PKCS1V15_SHA512,
@@ -297,11 +293,9 @@ class SSlibKey(Key):
         """Get padding name for scheme. Raise
         ValueError if the scheme is not a supported padded rsa scheme."""
         if self.scheme in [
-            RSASSA_PSS_SHA224,
             RSASSA_PSS_SHA256,
             RSASSA_PSS_SHA384,
             RSASSA_PSS_SHA512,
-            RSA_PKCS1V15_SHA224,
             RSA_PKCS1V15_SHA256,
             RSA_PKCS1V15_SHA384,
             RSA_PKCS1V15_SHA512,
@@ -450,11 +444,9 @@ class SSlibKey(Key):
         try:
             key: PublicKeyTypes
             if self.keytype == KEY_TYPE_RSA and self.scheme in [
-                RSASSA_PSS_SHA224,
                 RSASSA_PSS_SHA256,
                 RSASSA_PSS_SHA384,
                 RSASSA_PSS_SHA512,
-                RSA_PKCS1V15_SHA224,
                 RSA_PKCS1V15_SHA256,
                 RSA_PKCS1V15_SHA384,
                 RSA_PKCS1V15_SHA512,

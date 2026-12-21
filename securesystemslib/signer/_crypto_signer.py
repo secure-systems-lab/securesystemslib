@@ -21,11 +21,9 @@ from securesystemslib.signer._constants import (
     MLDSA_44_1,
     MLDSA_65_1,
     MLDSA_87_1,
-    RSA_PKCS1V15_SHA224,
     RSA_PKCS1V15_SHA256,
     RSA_PKCS1V15_SHA384,
     RSA_PKCS1V15_SHA512,
-    RSASSA_PSS_SHA224,
     RSASSA_PSS_SHA256,
     RSASSA_PSS_SHA384,
     RSASSA_PSS_SHA512,
@@ -200,11 +198,9 @@ class CryptoSigner(Signer):
         self._sign_args: _RSASignArgs | _ECDSASignArgs | _NoSignArgs
 
         if public_key.keytype == KEY_TYPE_RSA and public_key.scheme in [
-            RSASSA_PSS_SHA224,
             RSASSA_PSS_SHA256,
             RSASSA_PSS_SHA384,
             RSASSA_PSS_SHA512,
-            RSA_PKCS1V15_SHA224,
             RSA_PKCS1V15_SHA256,
             RSA_PKCS1V15_SHA384,
             RSA_PKCS1V15_SHA512,

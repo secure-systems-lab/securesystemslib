@@ -150,15 +150,11 @@ Signing scheme constants
    :noindex:
 .. autodata:: securesystemslib.signer._constants.ECDSA_SHA2_NISTP521
    :noindex:
-.. autodata:: securesystemslib.signer._constants.RSASSA_PSS_SHA224
-   :noindex:
 .. autodata:: securesystemslib.signer._constants.RSASSA_PSS_SHA256
    :noindex:
 .. autodata:: securesystemslib.signer._constants.RSASSA_PSS_SHA384
    :noindex:
 .. autodata:: securesystemslib.signer._constants.RSASSA_PSS_SHA512
-   :noindex:
-.. autodata:: securesystemslib.signer._constants.RSA_PKCS1V15_SHA224
    :noindex:
 .. autodata:: securesystemslib.signer._constants.RSA_PKCS1V15_SHA256
    :noindex:
