@@ -137,15 +137,16 @@ class TestHSM(unittest.TestCase):
         """Test HSM key export and signing."""
 
         for hsm_keyid in [self.hsm_keyid, self.hsm_keyid_default, self.hsm_keyid_odd]:
-            _, key = HSMSigner.import_(hsm_keyid, self.token_label)
-            signer = HSMSigner(
-                hsm_keyid, key, lambda sec: self.hsm_user_pin, self.token_label
-            )
-            sig = signer.sign(b"DATA")
-            key.verify_signature(sig, b"DATA")
+            with self.subTest(hsm_keyid=hsm_keyid):
+                _, key = HSMSigner.import_(hsm_keyid, self.token_label)
+                signer = HSMSigner(
+                    hsm_keyid, key, lambda sec: self.hsm_user_pin, self.token_label
+                )
+                sig = signer.sign(b"DATA")
+                key.verify_signature(sig, b"DATA")
 
-            with self.assertRaises(UnverifiedSignatureError):
-                key.verify_signature(sig, b"NOT DATA")
+                with self.assertRaises(UnverifiedSignatureError):
+                    key.verify_signature(sig, b"NOT DATA")
 
     def test_hsm_uri(self):
         """Test HSM default key export and signing from URI."""
@@ -189,22 +190,23 @@ class TestHSM(unittest.TestCase):
             self.hsm_keyid_odd,
             self.hsm_keyid_priv,
         ]:
-            good_pinh = mock.Mock(return_value=self.hsm_user_pin)
-            _, key = HSMSigner.import_(
-                hsm_keyid, self.token_label, secrets_handler=good_pinh
-            )
-            # Pin handler must be called only if public key is private
-            if hsm_keyid == self.hsm_keyid_priv:
-                good_pinh.assert_called_once()
-            else:
-                good_pinh.assert_not_called()
+            with self.subTest(hsm_keyid=hsm_keyid):
+                good_pinh = mock.Mock(return_value=self.hsm_user_pin)
+                _, key = HSMSigner.import_(
+                    hsm_keyid, self.token_label, secrets_handler=good_pinh
+                )
+                # Pin handler must be called only if public key is private
+                if hsm_keyid == self.hsm_keyid_priv:
+                    good_pinh.assert_called_once()
+                else:
+                    good_pinh.assert_not_called()
 
-            signer = HSMSigner(hsm_keyid, key, good_pinh, self.token_label)
-            sig = signer.sign(b"DATA")
-            key.verify_signature(sig, b"DATA")
+                signer = HSMSigner(hsm_keyid, key, good_pinh, self.token_label)
+                sig = signer.sign(b"DATA")
+                key.verify_signature(sig, b"DATA")
 
-            with self.assertRaises(UnverifiedSignatureError):
-                key.verify_signature(sig, b"NOT DATA")
+                with self.assertRaises(UnverifiedSignatureError):
+                    key.verify_signature(sig, b"NOT DATA")
 
 
 # Run the unit tests.
