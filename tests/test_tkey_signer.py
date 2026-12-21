@@ -187,7 +187,9 @@ class TestTKeySigner(unittest.TestCase):
         self.assertEqual(uri, "tkey:?digest=7c75714")
         self.assertEqual(key, mock_key)
         mock_sign_app_class.load_mldsa.assert_called_with(digest="7c75714")
-        mock_tkey_class.assert_called_with(mock_app, None, None)
+        mock_tkey_class.assert_called_with(
+            mock_app, None, None, require_firmware_mode=True
+        )
 
         # 2. Import with path and passphrase
         mock_sign_app_class.load_mldsa.reset_mock()
@@ -198,7 +200,9 @@ class TestTKeySigner(unittest.TestCase):
         self.assertEqual(uri, "tkey:/dev/ttyACM0?digest=7c75714&passphrase=true")
         self.assertEqual(key, mock_key)
         mock_sign_app_class.load_mldsa.assert_called_with(digest="7c75714")
-        mock_tkey_class.assert_called_with(mock_app, "/dev/ttyACM0", "mysecret")
+        mock_tkey_class.assert_called_with(
+            mock_app, "/dev/ttyACM0", "mysecret", require_firmware_mode=True
+        )
 
     @patch("securesystemslib.signer._tkey_signer.TKEY_IMPORT_ERROR", "Import error")
     def test_import_import_error(self) -> None:

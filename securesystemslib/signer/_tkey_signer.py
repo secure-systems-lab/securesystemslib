@@ -131,6 +131,9 @@ class TKeySigner(Signer):
     ) -> tuple[str, SSlibKey]:
         """Import public key and signer details from a TKey device.
 
+        Requires the TKey to be in firmware mode (freshly inserted) so that the
+        signer binary is loaded with the exact ``passphrase`` provided.
+
         Args:
             digest: Optional digest or digest prefix of device binary. If not given,
                 the current default device binary is used.
@@ -146,7 +149,7 @@ class TKeySigner(Signer):
             raise UnsupportedLibraryError(TKEY_IMPORT_ERROR)
 
         app = SignApp.load_mldsa(digest=digest)
-        with TKeySign(app, device_path, passphrase) as tk:
+        with TKeySign(app, device_path, passphrase, require_firmware_mode=True) as tk:
             raw_pubkey = tk.get_pubkey()
 
         # Build URI with digest prefix and optional passphrase boolean
