@@ -327,8 +327,8 @@ class CryptoSigner(Signer):
                 private_pem = f.read()
         except FileNotFoundError as e:
             raise FileNotFoundError(
-                f"Private key not found in '{path}' (with ",
-                f"{cls.PREFIX_ENV_VAR}: {prefix}, path: {uri.path})",
+                f"Private key not found in '{path}' (with "
+                f"{cls.PREFIX_ENV_VAR}: {prefix}, path: {uri.path})"
             ) from e
 
         private_key = load_pem_private_key(private_pem, None)
