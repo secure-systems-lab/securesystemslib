@@ -238,6 +238,8 @@ class FilesystemBackend(StorageBackendInterface):
 
             with os.fdopen(fd, "wb") as destination_file:
                 shutil.copyfileobj(fileobj, destination_file)
+                # Drop old content if an existing file could not be removed above
+                destination_file.truncate()
                 # Force the destination file to be written to disk
                 # from Python's internal and the operating system's buffers.
                 # os.fsync() should follow flush().

@@ -15,6 +15,7 @@
   Unit test for 'storage.py'
 """
 
+import io
 import os
 import shutil
 import stat
@@ -87,6 +88,18 @@ class TestStorage(unittest.TestCase):
         self.assertTrue(os.path.exists(put_path))
         self.storage_backend.remove(put_path)
         self.assertFalse(os.path.exists(put_path))
+
+    def test_put_overwrites_existing_file(self):
+        # The existing file cannot be removed: its directory is read-only, and
+        # self.fileobj keeps the file open (which is what matters on Windows)
+        os.chmod(self.temp_dir, stat.S_IRUSR | stat.S_IXUSR)
+        try:
+            self.storage_backend.put(io.BytesIO(b"new"), self.filepath)
+        finally:
+            os.chmod(self.temp_dir, stat.S_IRWXU)
+
+        with open(self.filepath, "rb") as put_file:
+            self.assertEqual(put_file.read(), b"new")
 
     def test_folders(self):
         leaves = ["test1", "test2", "test3"]
