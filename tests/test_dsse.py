@@ -70,6 +70,53 @@ class TestEnvelope(unittest.TestCase):
         # Assert envelope dict created by to_dict will be equal.
         self.assertDictEqual(self.envelope_dict, envelope_obj.to_dict())
 
+    def test_envelope_from_dict_without_keyid(self):
+        """Test that "keyid" is optional, unset is the same as set-but-empty."""
+
+        unset = {"sig": self.signature_dict["sig"]}
+        empty = {"keyid": "", "sig": self.signature_dict["sig"]}
+
+        envelopes = []
+        for signature_dict in (unset, empty):
+            envelope_dict = copy.deepcopy(self.envelope_dict)
+            envelope_dict["signatures"] = [copy.deepcopy(signature_dict)]
+            envelopes.append(Envelope.from_dict(envelope_dict))
+
+        self.assertEqual(envelopes[0], envelopes[1])
+        self.assertEqual(list(envelopes[0].signatures), [""])
+        self.assertEqual(envelopes[0].to_dict()["signatures"], [empty])
+
+    def test_verify_signature_without_keyid(self):
+        """Test that a signature without keyid is tried against every key."""
+
+        keys = [signer.public_key for signer in self.signers]
+
+        for signer in self.signers:
+            envelope_dict = copy.deepcopy(self.envelope_dict)
+            envelope_dict["signatures"] = []
+            envelope_obj = Envelope.from_dict(envelope_dict)
+            envelope_obj.sign(signer)
+
+            # Same envelope as it would be serialized without the keyid.
+            signature_dict = envelope_obj.to_dict()["signatures"][0]
+            del signature_dict["keyid"]
+            envelope_dict["signatures"] = [signature_dict]
+            keyless = Envelope.from_dict(envelope_dict)
+
+            # The signing key is found among all keys, whatever their order.
+            for candidates in (keys, keys[::-1]):
+                verified = keyless.verify(candidates, 1)
+                self.assertEqual(list(verified), [signer.public_key.keyid])
+
+            # Without the signing key there is no valid signature.
+            others = [key for key in keys if key.keyid != signer.public_key.keyid]
+            with self.assertRaises(VerificationError):
+                keyless.verify(others, 1)
+
+            # A signature with a keyid is still only tried against that key.
+            with self.assertRaises(VerificationError):
+                envelope_obj.verify(others, 1)
+
     def test_envelope_eq_(self):
         """Test envelope equality."""
 
