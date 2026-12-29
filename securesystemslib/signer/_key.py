@@ -192,12 +192,14 @@ class Key(metaclass=ABCMeta):
         """
         keytype = key_dict.get("keytype")
         scheme = key_dict.get("scheme")
-        if (keytype, scheme) not in KEY_FOR_TYPE_AND_SCHEME:
+        if (
+            not isinstance(keytype, str)
+            or not isinstance(scheme, str)
+            or (keytype, scheme) not in KEY_FOR_TYPE_AND_SCHEME
+        ):
             raise ValueError(f"Unsupported public key {keytype}/{scheme}")
 
-        # NOTE: Explicitly not checking the keytype and scheme types to allow
-        # intoto to use (None,None) to lookup GPGKey, see issue #450
-        key_impl = KEY_FOR_TYPE_AND_SCHEME[(keytype, scheme)]  # type: ignore
+        key_impl = KEY_FOR_TYPE_AND_SCHEME[(keytype, scheme)]
         return key_impl.from_dict(keyid, key_dict)  # type: ignore
 
     @abstractmethod
