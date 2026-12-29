@@ -100,7 +100,6 @@ show_error_codes = "True"
 exclude = [
   "^securesystemslib/_vendor/",
   "^securesystemslib/_gpg/",
-  "^securesystemslib/hash.py",
 ]
 
 [[tool.mypy.overrides]]
