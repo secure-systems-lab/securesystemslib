@@ -32,10 +32,6 @@ ECDSA_SHA2_NISTP384 = "ecdsa-sha2-nistp384"
 #: :data:`KEY_TYPE_ECDSA`.
 ECDSA_SHA2_NISTP521 = "ecdsa-sha2-nistp521"
 
-#: RSASSA-PSS signature scheme with SHA-224. Supported with key type
-#: :data:`KEY_TYPE_RSA`.
-RSASSA_PSS_SHA224 = "rsassa-pss-sha224"
-
 #: RSASSA-PSS signature scheme with SHA-256. Supported with key type
 #: :data:`KEY_TYPE_RSA`.
 RSASSA_PSS_SHA256 = "rsassa-pss-sha256"
@@ -47,10 +43,6 @@ RSASSA_PSS_SHA384 = "rsassa-pss-sha384"
 #: RSASSA-PSS signature scheme with SHA-512. Supported with key type
 #: :data:`KEY_TYPE_RSA`.
 RSASSA_PSS_SHA512 = "rsassa-pss-sha512"
-
-#: RSA-PKCS#1 v1.5 signature scheme with SHA-224. Supported with key type
-#: :data:`KEY_TYPE_RSA`.
-RSA_PKCS1V15_SHA224 = "rsa-pkcs1v15-sha224"
 
 #: RSA-PKCS#1 v1.5 signature scheme with SHA-256. Supported with key type
 #: :data:`KEY_TYPE_RSA`.
