@@ -70,6 +70,45 @@ class TestEnvelope(unittest.TestCase):
         # Assert envelope dict created by to_dict will be equal.
         self.assertDictEqual(self.envelope_dict, envelope_obj.to_dict())
 
+    def test_envelope_from_dict_does_not_mutate_input(self):
+        """Test that Envelope.from_dict leaves the caller's dict unchanged."""
+        envelope_dict = {
+            "payload": self.envelope_dict["payload"],
+            "payloadType": self.envelope_dict["payloadType"],
+            "signatures": [
+                {
+                    "keyid": self.signature_dict["keyid"],
+                    "sig": self.signature_dict["sig"],
+                    "extra": {"nested": [1, 2]},
+                }
+            ],
+        }
+        snapshot = copy.deepcopy(envelope_dict)
+
+        env1 = Envelope.from_dict(envelope_dict)
+        self.assertDictEqual(envelope_dict, snapshot)
+
+        # Calling from_dict a second time on the same dict should succeed identically.
+        env2 = Envelope.from_dict(envelope_dict)
+        self.assertEqual(env1, env2)
+        self.assertDictEqual(envelope_dict, snapshot)
+
+        # Mutating unrecognized_fields on the parsed Signature must not affect input.
+        sig = env1.signatures[self.signature_dict["keyid"]]
+        sig.unrecognized_fields["extra"]["nested"].append(3)
+        self.assertDictEqual(envelope_dict, snapshot)
+
+    def test_envelope_from_dict_error_does_not_mutate_input(self):
+        """Test that a failing Envelope.from_dict call does not partially mutate input."""
+        envelope_dict = copy.deepcopy(self.envelope_dict)
+        envelope_dict["signatures"].append(copy.deepcopy(self.signature_dict))
+        snapshot = copy.deepcopy(envelope_dict)
+
+        with self.assertRaises(ValueError):
+            Envelope.from_dict(envelope_dict)
+
+        self.assertDictEqual(envelope_dict, snapshot)
+
     def test_envelope_eq_(self):
         """Test envelope equality."""
 
