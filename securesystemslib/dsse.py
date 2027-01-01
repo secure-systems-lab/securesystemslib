@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 from typing import Any
 
@@ -73,8 +74,9 @@ class Envelope:
 
         signatures = {}
         for signature in data["signatures"]:
-            signature["sig"] = b64dec(signature["sig"]).hex()
-            sig = Signature.from_dict(signature)
+            sig_dict = copy.deepcopy(signature)
+            sig_dict["sig"] = b64dec(sig_dict["sig"]).hex()
+            sig = Signature.from_dict(sig_dict)
             if sig.keyid in signatures:
                 raise ValueError(f"Multiple signatures found for keyid {sig.keyid}")
             signatures[sig.keyid] = sig
